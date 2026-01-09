@@ -12,14 +12,43 @@ const createPost = async (data: Omit<Post, 'id' | 'createdAt' | 'updatedAt' | 'a
     return result;
 }
 
+const getPostById = async (postId: string) => {
+    try {
+        const result = await prisma.$transaction(async (tx) => {
+            await tx.post.update({
+                where: { id: postId },
+                data: { views: { increment: 1 } },
+            });
+
+            const postData = tx.post.findUnique({
+                where: { id: postId }
+            });
+            return postData;
+        });
+
+        return result;
+    } catch (error: any) {
+        if (error.code === "P2025") {
+            // Prisma error for "Record not found"
+            throw new Error("Post not found");
+        }
+        throw error;
+    }
+};
+
 const getAllPost = async (payload: {
     search: string | undefined,
     tags: string[] | [],
     isFeatured: boolean | undefined,
     status: PostStatus | undefined,
-    authorId: string | undefined
+    authorId: string | undefined,
+    page: number,
+    limit: number,
+    skip: number,
+    sortBy: string,
+    sortOrder: string,
 }) => {
-    const { search, tags, isFeatured, status, authorId } = payload;
+    const { search, tags, isFeatured, status, authorId, page, limit, skip, sortBy, sortOrder } = payload;
 
     const andConditions: PostWhereInput[] = [];
     if (search) {
@@ -70,15 +99,34 @@ const getAllPost = async (payload: {
     }
 
     const allPost = await prisma.post.findMany({
+        take: limit,
+        skip,
         where: {
-            // multiple filter or nothing filter handle in thisn way
+            AND: andConditions // multiple filter or nothing filter handle in thisn way
+        },
+        orderBy: {
+            [sortBy]: sortOrder
+        }
+    });
+
+    const totalPost = await prisma.post.count({
+        where: {
             AND: andConditions
         }
     });
-    return allPost;
+    return {
+        pagination: {
+            totalPost,
+            page,
+            limit,
+            totalPages: Math.ceil(totalPost / limit)
+        },
+        data: allPost,
+    };
 }
 
 export const PostService = {
     createPost,
+    getPostById,
     getAllPost
 }

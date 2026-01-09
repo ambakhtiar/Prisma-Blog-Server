@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { auth as betterAuth } from "../lib/auth";
 
-export enum UserRule {
+export enum UserRole {
     USER = "USER",
     ADMIN = "ADMIN"
 }
@@ -20,7 +20,7 @@ declare global {
     }
 }
 
-const auth = (...rules: UserRule[]) => {
+const auth = (...rules: UserRole[]) => {
     return async (req: Request, res: Response, next: NextFunction) => {
         // get  user session 
         const session = await betterAuth.api.getSession({
@@ -50,7 +50,7 @@ const auth = (...rules: UserRule[]) => {
             emailVeriication: session.user.emailVerified
         }
 
-        if (rules.length && !rules.includes(req.user.role as UserRule)) {
+        if (rules.length && !rules.includes(req.user.role as UserRole)) {
             return res.status(403).json({
                 success: false,
                 message: "Forbidden! Access Denied!"

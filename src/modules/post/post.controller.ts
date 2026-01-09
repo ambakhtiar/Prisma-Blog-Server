@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { PostService } from "./post.services";
 import { PostStatus } from "../../../generated/prisma/enums";
+import paginationSortingHelpers from "../../helpers/paginationSortingHelpers";
 
 
 const createPost = async (req: Request, res: Response) => {
@@ -19,6 +20,28 @@ const createPost = async (req: Request, res: Response) => {
     }
 }
 
+const getPostById = async (req: Request, res: Response) => {
+    try {
+        const { postId } = req.params;
+        if (!postId) {
+            return res.status(400).json({ message: "Post Id required!" });
+        }
+        const result = await PostService.getPostById(postId);
+
+        if (!result) {
+            return res.status(404).json({ message: "Post not found" });
+        }
+        return res.status(200).json(result);
+    } catch (err: any) {
+        console.error(err);
+
+        if (err.message === "Post not found" || err.message === "Id is invalid") {
+            return res.status(404).json({ message: "Post not found" });
+        }
+        return res.status(500).json({ message: "Internal server error" });
+    }
+};
+
 const getAllPost = async (req: Request, res: Response) => {
     try {
         // console.log(req.headers);
@@ -33,7 +56,9 @@ const getAllPost = async (req: Request, res: Response) => {
         const status = req.query.status as PostStatus | undefined;
         const authorId = req.query.authorId as string | undefined;
 
-        const result = await PostService.getAllPost({ search: searchString, tags, isFeatured, status, authorId });
+        const { page, limit, skip, sortBy, sortOrder } = paginationSortingHelpers(req.query);
+
+        const result = await PostService.getAllPost({ search: searchString, tags, isFeatured, status, authorId, page, limit, skip, sortBy, sortOrder });
         res.status(200).json(result);
     } catch (e) {
         console.error("Error getting post:", e);
@@ -43,5 +68,6 @@ const getAllPost = async (req: Request, res: Response) => {
 
 export const PostController = {
     createPost,
+    getPostById,
     getAllPost,
 }
