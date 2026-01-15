@@ -152,6 +152,8 @@ const getAllPost = async (payload: {
             AND: andConditions
         }
     });
+
+
     return {
         pagination: {
             totalPost,
@@ -163,8 +165,143 @@ const getAllPost = async (payload: {
     };
 }
 
+const getMyPosts = async (authorId: string) => {
+    // if post status is banned/inactive, then not show post.
+    await prisma.user.findUniqueOrThrow({
+        where: {
+            id: authorId,
+            status: "ACTIVE"
+        },
+        select: {
+            id: true
+        }
+    })
+
+    const result = await prisma.post.findMany({
+        where: {
+            authorId
+        },
+        orderBy: {
+            createdAt: "desc"
+        },
+        include: {
+            _count: {
+                select: {
+                    comments: true
+                }
+            },
+            comments: true,
+        }
+    })
+
+    const totalPost = await prisma.post.aggregate({
+        where: {
+            authorId
+        },
+        _count: {
+            id: true
+        }
+    })
+
+    return {
+        totalPost,
+        data: result
+    }
+}
+
+const updatePost = async (postId: string, authorId: string, data: Partial<Post>, isAdmin: boolean) => {
+    const postData = await prisma.post.findUniqueOrThrow({
+        where: {
+            id: postId
+        },
+        select: {
+            id: true,
+            authorId: true
+        }
+    })
+
+    if (!isAdmin && postData.authorId !== authorId) {
+        throw new Error("You are not owner the post !")
+    }
+
+    delete data.views;
+    delete data.authorId;
+    delete data.createdAt;
+
+    if (!isAdmin) {
+        delete data.isFeatured
+    }
+
+    const result = await prisma.post.update({
+        where: {
+            id: postId
+        },
+        data
+    })
+
+    return result;
+}
+
+const deletePost = async (postId: string, authorId: string, isAdmin: boolean) => {
+    const postData = await prisma.post.findUniqueOrThrow({
+        where: {
+            id: postId
+        },
+        select: {
+            id: true,
+            authorId: true
+        }
+    })
+
+    if (!isAdmin && postData.authorId !== authorId) {
+        throw new Error("You are not owner the post !")
+    }
+
+    return await prisma.post.delete({
+        where: {
+            id: postId
+        }
+    })
+}
+
+const getStats = async () => {
+    return await prisma.$transaction(async (tx) => {
+
+        const [totalUser, adminCount, userCount, totalPost, publishedPost, draftPost, archiveddPost, totalComment, approvedComment, totalViews] =
+            await Promise.all([
+                await tx.user.count(),
+                await tx.user.count({ where: { role: "ADMIN" } }),
+                await tx.user.count({ where: { role: "USER" } }),
+                await tx.post.count(),
+                await tx.post.count({ where: { status: PostStatus.PUBLISHED } }),
+                await tx.post.count({ where: { status: PostStatus.DRAFT } }),
+                await tx.post.count({ where: { status: PostStatus.ARCHIVED } }),
+                await tx.comment.count(),
+                await tx.comment.count({ where: { status: CommentStatus.APPROVED } }),
+                await tx.post.aggregate({ _sum: { views: true } })
+            ]);
+
+        return {
+            totalUser,
+            adminCount,
+            userCount,
+            totalPost,
+            publishedPost,
+            draftPost,
+            archiveddPost,
+            totalComment,
+            approvedComment,
+            totalViews: totalViews._sum.views
+        }
+    })
+}
+
 export const PostService = {
     createPost,
     getPostById,
-    getAllPost
+    getAllPost,
+    getMyPosts,
+    updatePost,
+    deletePost,
+    getStats
 }

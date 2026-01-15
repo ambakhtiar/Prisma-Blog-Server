@@ -14,7 +14,7 @@ app.use(cors({
 }))
 app.all('/api/auth/*splat', toNodeHandler(auth));
 
-app.use("/post", postRouter);
+app.use("/posts", postRouter);
 app.use("/comments", commentRouter);
 
 

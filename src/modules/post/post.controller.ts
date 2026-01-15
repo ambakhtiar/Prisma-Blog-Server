@@ -2,17 +2,19 @@ import { Request, Response } from "express";
 import { PostService } from "./post.services";
 import { PostStatus } from "../../../generated/prisma/enums";
 import paginationSortingHelpers from "../../helpers/paginationSortingHelpers";
+import { UserRole } from "../../middlewares/auth";
 
 
 const createPost = async (req: Request, res: Response) => {
     try {
-        if (!req.user) {
+        const user = req.user;
+        if (!user) {
             return res.status(400).json({
                 message: "Unauthorize"
             });
         }
-        console.log(req.user);
-        const result = await PostService.createPost(req.body, req.user.id);
+        console.log(user);
+        const result = await PostService.createPost(req.body, user.id);
         res.status(201).json(result);
     } catch (e) {
         console.error("Error creating post:", e);
@@ -66,8 +68,82 @@ const getAllPost = async (req: Request, res: Response) => {
     }
 }
 
+const getMyPosts = async (req: Request, res: Response) => {
+    try {
+        const user = req.user;
+        if (!user) {
+            throw new Error("Unauthorized access");
+        }
+        const result = await PostService.getMyPosts(user.id);
+        res.status(201).json(result);
+    } catch (err) {
+        const errorMessage = (err instanceof Error) ? err.message : "Comment delete failed";
+        res.status(401).json({
+            error: errorMessage,
+            details: err
+        })
+    }
+}
+
+const updatePost = async (req: Request, res: Response) => {
+    try {
+        const user = req.user;
+        if (!user) {
+            throw new Error("Unauthorized access");
+        }
+        const { postId } = req.params;
+        const isAdmin = user.role === UserRole.ADMIN;
+
+        const result = await PostService.updatePost(postId as string, user.id, req.body, isAdmin);
+        res.status(201).json(result);
+    } catch (err) {
+        const errorMessage = (err instanceof Error) ? err.message : "Post Update failed";
+        res.status(401).json({
+            error: errorMessage,
+            details: err
+        })
+    }
+}
+
+const deletePost = async (req: Request, res: Response) => {
+    try {
+        const user = req.user;
+        if (!user) {
+            throw new Error("Unauthorized access");
+        }
+        const { postId } = req.params;
+        const isAdmin = user.role === UserRole.ADMIN;
+
+        const result = await PostService.deletePost(postId as string, user.id, isAdmin);
+        res.status(201).json(result);
+    } catch (err) {
+        const errorMessage = (err instanceof Error) ? err.message : "Post delete failed";
+        res.status(401).json({
+            error: errorMessage,
+            details: err
+        })
+    }
+}
+
+const getStats = async (req: Request, res: Response) => {
+    try {
+        const result = await PostService.getStats();
+        res.status(201).json(result);
+    } catch (err) {
+        const errorMessage = (err instanceof Error) ? err.message : "Get Stats failed";
+        res.status(401).json({
+            error: errorMessage,
+            details: err
+        })
+    }
+}
+
 export const PostController = {
     createPost,
     getPostById,
     getAllPost,
+    getMyPosts,
+    updatePost,
+    deletePost,
+    getStats
 }
