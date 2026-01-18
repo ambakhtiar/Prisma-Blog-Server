@@ -1,11 +1,11 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { PostService } from "./post.services";
 import { PostStatus } from "../../../generated/prisma/enums";
 import paginationSortingHelpers from "../../helpers/paginationSortingHelpers";
 import { UserRole } from "../../middlewares/auth";
 
 
-const createPost = async (req: Request, res: Response) => {
+const createPost = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const user = req.user;
         if (!user) {
@@ -17,8 +17,7 @@ const createPost = async (req: Request, res: Response) => {
         const result = await PostService.createPost(req.body, user.id);
         res.status(201).json(result);
     } catch (e) {
-        console.error("Error creating post:", e);
-        res.status(400).json({ error: "Failed to create post" });
+        next(e);
     }
 }
 
@@ -85,7 +84,7 @@ const getMyPosts = async (req: Request, res: Response) => {
     }
 }
 
-const updatePost = async (req: Request, res: Response) => {
+const updatePost = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const user = req.user;
         if (!user) {
@@ -97,11 +96,7 @@ const updatePost = async (req: Request, res: Response) => {
         const result = await PostService.updatePost(postId as string, user.id, req.body, isAdmin);
         res.status(201).json(result);
     } catch (err) {
-        const errorMessage = (err instanceof Error) ? err.message : "Post Update failed";
-        res.status(401).json({
-            error: errorMessage,
-            details: err
-        })
+        next(err);
     }
 }
 
